@@ -9,9 +9,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dipak/torem/internal/config"
 	"github.com/dipak/torem/internal/model"
 	"github.com/dipak/torem/internal/notify"
 	"github.com/dipak/torem/internal/store"
+	"github.com/dipak/torem/internal/tui"
 )
 
 // Run executes CLI subcommands (todo, note, context, search, notify).
@@ -38,6 +40,8 @@ func Run(s *store.Store, args []string) int {
 		return runDaemon(s)
 	case "banner":
 		return runBanner(s)
+	case "theme":
+		return runTheme(args[1:])
 	case "notify":
 		return runNotify(args[1:])
 	case "help", "-h", "--help":
@@ -59,6 +63,7 @@ Usage:
   torem daemon                Run background alarm watcher + desktop notifications
   torem mcp                   Start MCP stdio server for AI assistants
   torem context [--json]      Show today's context (todos, alarms, notes, stats)
+  torem theme [list|set ...]  View or change TUI & banner theme / transparency
   torem search <query> [--json]
 
 Alarm commands:
@@ -742,6 +747,57 @@ func runDaemon(s *store.Store) int {
 		check()
 	}
 	return 0
+}
+
+func runTheme(args []string) int {
+	cfg := config.Load()
+	if len(args) == 0 || args[0] == "list" {
+		fs := flag.NewFlagSet("theme list", flag.ContinueOnError)
+		asJSON := fs.Bool("json", false, "output JSON")
+		if err := parseFlags(fs, args); err != nil {
+			return 2
+		}
+		if *asJSON {
+			return printJSON(map[string]any{
+				"active":      cfg,
+				"themes":      tui.BuiltinThemes,
+				"config_path": func() string { p, _ := config.FilePath(); return p }(),
+			})
+		}
+		fmt.Printf("Active: %s (transparent=%v)\n\nAvailable themes:\n", cfg.Theme, cfg.Transparent)
+		for _, th := range tui.BuiltinThemes {
+			mark := " "
+			if th.Name == cfg.Theme {
+				mark = "*"
+			}
+			fmt.Printf("  %s %-12s %s\n", mark, th.Name, th.Label)
+		}
+		fmt.Println("\nUsage: torem theme set <name> [--transparent=true|false]")
+		return 0
+	}
+
+	if args[0] == "set" {
+		fs := flag.NewFlagSet("theme set", flag.ContinueOnError)
+		transparent := fs.String("transparent", "", "true|false")
+		if err := parseFlags(fs, args[1:]); err != nil {
+			return 2
+		}
+		if fs.NArg() > 0 {
+			cfg.Theme = tui.ThemeByName(fs.Arg(0)).Name
+		}
+		if *transparent == "true" {
+			cfg.Transparent = true
+		} else if *transparent == "false" {
+			cfg.Transparent = false
+		}
+		if err := config.Save(cfg); err != nil {
+			return fail(err)
+		}
+		fmt.Printf("Saved theme=%s transparent=%v\n", cfg.Theme, cfg.Transparent)
+		return 0
+	}
+
+	return fail(fmt.Errorf("unknown theme subcommand: %s", args[0]))
 }
 
 func runNotify(args []string) int {

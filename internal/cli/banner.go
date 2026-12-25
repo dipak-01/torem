@@ -7,8 +7,10 @@ import (
 	"time"
 
 	"github.com/charmbracelet/lipgloss"
+	"github.com/dipak/torem/internal/config"
 	"github.com/dipak/torem/internal/model"
 	"github.com/dipak/torem/internal/store"
+	"github.com/dipak/torem/internal/tui"
 	"golang.org/x/term"
 )
 
@@ -19,9 +21,10 @@ func runBanner(s *store.Store) int {
 	}
 
 	width := 88
-	if w, _, err := term.GetSize(int(os.Stdout.Fd())); err == nil && w >= 60 {
+	if w, _, err := term.GetSize(int(os.Stdout.Fd())); err == nil && w >= 44 {
 		width = min(104, w-2)
 	}
+	compact := width < 76
 
 	now := time.Now()
 	greeting := "Good evening"
@@ -32,17 +35,19 @@ func runBanner(s *store.Store) int {
 		greeting = "Good afternoon"
 	}
 
-	colLavender := lipgloss.Color("#B4BEFE")
-	colTeal := lipgloss.Color("#94E2D5")
-	colPeach := lipgloss.Color("#FAB387")
-	colRed := lipgloss.Color("#F38BA8")
-	colBlue := lipgloss.Color("#89B4FA")
-	colYellow := lipgloss.Color("#F9E2AF")
-	colMauve := lipgloss.Color("#CBA6F7")
-	colSubtext := lipgloss.Color("#A6ADC8")
-	colMuted := lipgloss.Color("#6C7086")
-	colOverlay := lipgloss.Color("#45475A")
-	colBg := lipgloss.Color("#1E1E2E")
+	cfg := config.Load()
+	th := tui.ThemeByName(cfg.Theme)
+	colLavender := th.Lavender
+	colTeal := th.Teal
+	colPeach := th.Peach
+	colRed := th.Red
+	colBlue := th.Blue
+	colYellow := th.Yellow
+	colMauve := th.Mauve
+	colSubtext := th.Subtext
+	colMuted := th.Muted
+	colOverlay := th.Overlay
+	colBg := th.Bg
 
 	titleLeft := lipgloss.NewStyle().Foreground(colLavender).Bold(true).Render("✦ " + greeting) +
 		lipgloss.NewStyle().Foreground(colSubtext).Render("  •  "+now.Format("Mon, Jan 2"))
@@ -59,6 +64,9 @@ func runBanner(s *store.Store) int {
 	}, lipgloss.NewStyle().Foreground(colMuted).Render("   •   "))
 
 	paneW := max(28, (width-7)/2)
+	if compact {
+		paneW = max(28, width-6)
+	}
 
 	// Left: Alarms & Reminders
 	var alarmLines []string
@@ -125,16 +133,24 @@ func runBanner(s *store.Store) int {
 
 	leftBox := lipgloss.NewStyle().Width(paneW).Render(strings.Join(alarmLines, "\n"))
 	rightBox := lipgloss.NewStyle().Width(paneW).Render(strings.Join(todoLines, "\n"))
-	columns := lipgloss.JoinHorizontal(lipgloss.Top, leftBox, "   ", rightBox)
+	var columns string
+	if compact {
+		columns = lipgloss.JoinVertical(lipgloss.Left, leftBox, "", rightBox)
+	} else {
+		columns = lipgloss.JoinHorizontal(lipgloss.Top, leftBox, "   ", rightBox)
+	}
 
 	footer := lipgloss.NewStyle().Foreground(colMuted).Render("Run `torem` for TUI  •  `torem daemon &` for background alarms  •  `torem context --json` for AI")
 
-	card := lipgloss.NewStyle().
+	cardStyle := lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
 		BorderForeground(colOverlay).
 		Width(width).
-		Padding(0, 2).
-		Render(lipgloss.JoinVertical(lipgloss.Left,
+		Padding(0, 2)
+	if !cfg.Transparent {
+		cardStyle = cardStyle.Background(colBg)
+	}
+	card := cardStyle.Render(lipgloss.JoinVertical(lipgloss.Left,
 			headerLine,
 			statsLine,
 			lipgloss.NewStyle().Foreground(colOverlay).Render(strings.Repeat("─", max(10, width-6))),

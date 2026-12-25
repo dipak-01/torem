@@ -12,16 +12,22 @@ import (
 func renderAlarmsView(alarms []model.Alarm, cursor int, width, height int) string {
 	topHint := styleMuted.Render("Space/x: toggle ON/OFF   •   A: new alarm   •   e: edit   •   E: $EDITOR   •   d: delete   •   daemon: `torem daemon &`")
 
+	stacked := width < 90
 	leftW := max(34, width*52/100)
 	rightW := max(28, width-leftW-4)
 	paneH := max(10, height-9)
+	if stacked {
+		leftW = max(32, width-2)
+		rightW = leftW
+		paneH = max(7, (height-10)/2)
+	}
 
 	now := time.Now()
 	var listLines []string
 	listLines = append(listLines, styleSectionTitle.Render(fmt.Sprintf("⏰ Alarms (%d)", len(alarms))))
 	listLines = append(listLines, "")
 	if len(alarms) == 0 {
-		listLines = append(listLines, styleMuted.Render("No alarms yet. Press 'A' to add an alarm."))
+		listLines = append(listLines, renderEmptyState("⏰", "No alarms set", "Press 'A' to schedule an alarm", leftW-6, paneH-5))
 	} else {
 		maxRows := max(4, paneH-4)
 		start := 0
@@ -89,6 +95,9 @@ func renderAlarmsView(alarms []model.Alarm, cursor int, width, height int) strin
 	}
 	rightPane := styleCard.Width(rightW).Height(paneH).Render(strings.Join(detailLines, "\n"))
 
+	if stacked {
+		return lipgloss.JoinVertical(lipgloss.Left, topHint, "", leftPane, rightPane)
+	}
 	return lipgloss.JoinVertical(lipgloss.Left, topHint, "", lipgloss.JoinHorizontal(lipgloss.Top, leftPane, " ", rightPane))
 }
 

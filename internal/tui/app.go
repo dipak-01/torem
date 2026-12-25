@@ -12,6 +12,7 @@ import (
 	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/dipak/torem/internal/config"
 	"github.com/dipak/torem/internal/model"
 	"github.com/dipak/torem/internal/notify"
 	"github.com/dipak/torem/internal/store"
@@ -38,11 +39,20 @@ const (
 	modalHelp
 )
 
+type toastKind int
+
+const (
+	toastInfo toastKind = iota
+	toastWarn
+	toastAlert
+)
+
 type tickMsg time.Time
 type editorDoneMsg struct{ err error }
 
 type Model struct {
 	store *store.Store
+	cfg   config.Config
 
 	width  int
 	height int
@@ -77,9 +87,12 @@ type Model struct {
 	tagsInput   textinput.Model // tags for todo
 	prioValue   model.Priority
 	alarmSound  bool
-	bodyArea    textarea.Model
-	toast       string
-	toastExpiry time.Time
+	bodyArea         textarea.Model
+	toast            string
+	toastKind        toastKind
+	toastExpiry      time.Time
+	pendingDeleteID  string
+	pendingDeleteExp time.Time
 }
 
 func Run(s *store.Store) error {
@@ -90,6 +103,9 @@ func Run(s *store.Store) error {
 }
 
 func newModel(s *store.Store) Model {
+	cfg := config.Load()
+	ApplyTheme(cfg.Theme, cfg.Transparent)
+
 	ti := newStyledTextInput("Title...", 200)
 	mi := newStyledTextInput("", 120)
 	tgi := newStyledTextInput("tags (comma-separated)", 120)
@@ -104,6 +120,7 @@ func newModel(s *store.Store) Model {
 
 	m := Model{
 		store:      s,
+		cfg:        cfg,
 		width:      100,
 		height:     32,
 		tab:        tabDashboard,
@@ -201,7 +218,32 @@ func (m *Model) syncNoteViewport() {
 
 func (m *Model) setToast(msg string) {
 	m.toast = msg
+	m.toastKind = toastInfo
 	m.toastExpiry = time.Now().Add(3 * time.Second)
+}
+
+func (m *Model) setWarnToast(msg string) {
+	m.toast = msg
+	m.toastKind = toastWarn
+	m.toastExpiry = time.Now().Add(3 * time.Second)
+}
+
+func (m *Model) setAlertToast(msg string) {
+	m.toast = msg
+	m.toastKind = toastAlert
+	m.toastExpiry = time.Now().Add(15 * time.Second)
+}
+
+func (m *Model) confirmDelete(id string) bool {
+	now := time.Now()
+	if m.pendingDeleteID == id && now.Before(m.pendingDeleteExp) {
+		m.pendingDeleteID = ""
+		return true
+	}
+	m.pendingDeleteID = id
+	m.pendingDeleteExp = now.Add(3 * time.Second)
+	m.setWarnToast("Press 'd' again to confirm delete (Esc to cancel)")
+	return false
 }
 
 func tickCmd() tea.Cmd {
@@ -321,12 +363,42 @@ func (m Model) updateMain(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.clampCursors()
 		m.syncNoteViewport()
 		return m, nil
+	case "esc":
+		m.toast = ""
+		m.pendingDeleteID = ""
+		return m, nil
 	case "?":
 		m.modal = modalHelp
 		return m, nil
 	case "r":
 		m.reloadData()
 		m.setToast("Synced with disk")
+		return m, nil
+	case "t":
+		m.cfg.Theme = NextThemeName(m.cfg.Theme)
+		theme := ApplyTheme(m.cfg.Theme, m.cfg.Transparent)
+		_ = config.Save(m.cfg)
+		m.refreshInputStyles()
+		m.lastNoteKey = ""
+		m.syncNoteViewport()
+		mode := "Solid"
+		if m.cfg.Transparent {
+			mode = "Transparent"
+		}
+		m.setToast(fmt.Sprintf("Theme: %s (%s)", theme.Label, mode))
+		return m, nil
+	case "T":
+		m.cfg.Transparent = !m.cfg.Transparent
+		theme := ApplyTheme(m.cfg.Theme, m.cfg.Transparent)
+		_ = config.Save(m.cfg)
+		m.refreshInputStyles()
+		m.lastNoteKey = ""
+		m.syncNoteViewport()
+		mode := "Solid"
+		if m.cfg.Transparent {
+			mode = "Transparent"
+		}
+		m.setToast(fmt.Sprintf("Background: %s (%s)", mode, theme.Label))
 		return m, nil
 	case "/":
 		if m.tab == tabTodos || m.tab == tabNotes {
@@ -439,9 +511,12 @@ func (m Model) updateTodosKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 	case "d":
 		if len(ft) > 0 && m.todoCursor < len(ft) {
-			if err := m.store.DeleteTodo(ft[m.todoCursor].ID); err == nil {
-				m.reloadData()
-				m.setToast("Deleted todo")
+			id := ft[m.todoCursor].ID
+			if m.confirmDelete(id) {
+				if err := m.store.DeleteTodo(id); err == nil {
+					m.reloadData()
+					m.setToast("Deleted todo")
+				}
 			}
 		}
 	}
@@ -515,9 +590,12 @@ func (m Model) updateNotesKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 	case "d":
 		if len(fn) > 0 && m.noteCursor < len(fn) {
-			if err := m.store.DeleteNote(fn[m.noteCursor].ID); err == nil {
-				m.reloadData()
-				m.setToast("Deleted note")
+			id := fn[m.noteCursor].ID
+			if m.confirmDelete(id) {
+				if err := m.store.DeleteNote(id); err == nil {
+					m.reloadData()
+					m.setToast("Deleted note")
+				}
 			}
 		}
 	}
@@ -531,8 +609,7 @@ func (m *Model) checkAlarmsNow() {
 		if a.ShouldFireAt(now) {
 			_ = notify.SendUrgent("⏰ Alarm: "+a.Title, fmt.Sprintf("Scheduled for %s", a.Time), a.Sound)
 			_, _ = m.store.MarkAlarmFired(a.ID, today)
-			m.toast = "⏰ ALARM: " + a.Title
-			m.toastExpiry = now.Add(12 * time.Second)
+			m.setAlertToast("⏰ ALARM: " + a.Title + " (Esc to dismiss)")
 			m.reloadData()
 			break
 		}
@@ -572,9 +649,12 @@ func (m Model) updateAlarmsKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 	case "d":
 		if len(m.alarms) > 0 && m.alarmCursor < len(m.alarms) {
-			if err := m.store.DeleteAlarm(m.alarms[m.alarmCursor].ID); err == nil {
-				m.reloadData()
-				m.setToast("Deleted alarm")
+			id := m.alarms[m.alarmCursor].ID
+			if m.confirmDelete(id) {
+				if err := m.store.DeleteAlarm(id); err == nil {
+					m.reloadData()
+					m.setToast("Deleted alarm")
+				}
 			}
 		}
 	}
@@ -587,8 +667,7 @@ func (m *Model) checkRemindersNow() {
 		if r.ShouldFireAt(now) {
 			_ = notify.SendUrgent("🔔 Reminder: "+r.Title, fmt.Sprintf("Due at %s", r.RemindAt.Local().Format("15:04")), r.Sound)
 			_, _ = m.store.MarkReminderFired(r.ID)
-			m.toast = "🔔 REMINDER: " + r.Title
-			m.toastExpiry = now.Add(12 * time.Second)
+			m.setAlertToast("🔔 REMINDER: " + r.Title + " (Esc to dismiss)")
 			m.reloadData()
 			break
 		}
@@ -628,9 +707,12 @@ func (m Model) updateRemindersKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 	case "d":
 		if len(m.reminders) > 0 && m.reminderCursor < len(m.reminders) {
-			if err := m.store.DeleteReminder(m.reminders[m.reminderCursor].ID); err == nil {
-				m.reloadData()
-				m.setToast("Deleted reminder")
+			id := m.reminders[m.reminderCursor].ID
+			if m.confirmDelete(id) {
+				if err := m.store.DeleteReminder(id); err == nil {
+					m.reloadData()
+					m.setToast("Deleted reminder")
+				}
 			}
 		}
 	}
@@ -1006,9 +1088,20 @@ func (m Model) View() string {
 
 	if m.modal != modalNone {
 		overlay := m.renderModal()
+		if !m.cfg.Transparent {
+			return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, overlay,
+				lipgloss.WithWhitespaceBackground(colBg),
+			)
+		}
 		return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, overlay)
 	}
-	return lipgloss.NewStyle().Padding(0, 1).Render(screen)
+	rendered := lipgloss.NewStyle().Padding(0, 1).Render(screen)
+	if !m.cfg.Transparent {
+		return lipgloss.Place(m.width, m.height, lipgloss.Left, lipgloss.Top, rendered,
+			lipgloss.WithWhitespaceBackground(colBg),
+		)
+	}
+	return rendered
 }
 
 func (m Model) renderHeader() string {
@@ -1031,17 +1124,26 @@ func (m Model) renderHeader() string {
 			tabViews = append(tabViews, styleTabInactive.Render(tb.label))
 		}
 	}
-	right := styleMuted.Render("AI-Ready • ") + lipgloss.NewStyle().Foreground(colTeal).Render("MCP + MD")
+	right := lipgloss.NewStyle().Foreground(colTeal).Render("● ") +
+		styleMuted.Render("MCP + MD")
 	left := lipgloss.JoinHorizontal(lipgloss.Center, append([]string{brand, "  "}, tabViews...)...)
-	gap := max(1, m.width-lipgloss.Width(left)-lipgloss.Width(right)-6)
-	return styleHeaderBar.Width(max(40, m.width-2)).Render(left + strings.Repeat(" ", gap) + right)
+	innerW := max(40, m.width-4)
+	gap := max(1, innerW-lipgloss.Width(left)-lipgloss.Width(right)-2)
+	return styleHeaderBar.Width(innerW).Render(left + strings.Repeat(" ", gap) + right)
 }
 
 func (m Model) renderFooter() string {
 	if m.toast != "" {
-		return styleToast.Render("✓ " + m.toast)
+		switch m.toastKind {
+		case toastAlert:
+			return styleAlertToast.Render(m.toast)
+		case toastWarn:
+			return styleWarnToast.Render("! " + m.toast)
+		default:
+			return styleToast.Render("✓ " + m.toast)
+		}
 	}
-	hints := "1-5 tabs  •  a todo  •  n note  •  A alarm  •  R reminder  •  r sync  •  ? help  •  q quit"
+	hints := "1-5 tabs  •  a todo  •  n note  •  A alarm  •  R reminder  •  t theme  •  T bg  •  ? help  •  q quit"
 	if m.tab == tabTodos {
 		hints = "Space toggle  •  p priority  •  f filter  •  / search  •  e edit  •  E $EDITOR  •  d del  •  ? help"
 	} else if m.tab == tabNotes {
@@ -1058,6 +1160,13 @@ func (m Model) renderFooter() string {
 	return styleStatusBar.Width(max(40, m.width-2)).Render(hints)
 }
 
+func (m Model) fieldLabel(idx int, label string) string {
+	if m.formFocus == idx {
+		return lipgloss.NewStyle().Foreground(colLavender).Bold(true).Render("▸ " + label)
+	}
+	return styleMuted.Render("  " + label)
+}
+
 func (m Model) renderModal() string {
 	w := min(72, max(44, m.width-8))
 	if m.modal == modalHelp {
@@ -1069,6 +1178,7 @@ func (m Model) renderModal() string {
 			"  j / k / Up / Down    Move selection",
 			"  /                    Search Todos or Notes",
 			"  r                    Reload from disk (AI changes)",
+			"  t / T                Cycle theme / Toggle transparent bg",
 			"",
 			"Actions",
 			"  a / n / A / R        New Todo / Note / Alarm / Reminder",
@@ -1094,18 +1204,18 @@ func (m Model) renderModal() string {
 			styleSectionTitle.Render("✦ "+heading),
 			styleMuted.Render("Tab: next field  •  Ctrl+P: cycle priority  •  Ctrl+S: save  •  Esc: cancel"),
 			"",
-			styleSubtext.Render("Title:"),
+			m.fieldLabel(0, "Title:"),
 			m.titleInput.View(),
 			"",
 			fmt.Sprintf("Priority: %s   %s", renderPriorityBadge(m.prioValue), styleMuted.Render("(Ctrl+P to change)")),
 			"",
-			styleSubtext.Render("Due Date (YYYY-MM-DD):"),
+			m.fieldLabel(1, "Due Date (YYYY-MM-DD):"),
 			m.metaInput.View(),
 			"",
-			styleSubtext.Render("Tags (comma-separated):"),
+			m.fieldLabel(2, "Tags (comma-separated):"),
 			m.tagsInput.View(),
 			"",
-			styleSubtext.Render("Notes (Markdown):"),
+			m.fieldLabel(3, "Notes (Markdown):"),
 			m.bodyArea.View(),
 		)
 		return styleModal.Width(w).Render(content)
@@ -1124,13 +1234,13 @@ func (m Model) renderModal() string {
 			styleSectionTitle.Render("⏰ "+heading),
 			styleMuted.Render("Tab: next field  •  Ctrl+O: toggle sound  •  Ctrl+S / Enter: save  •  Esc: cancel"),
 			"",
-			styleSubtext.Render("Title:"),
+			m.fieldLabel(0, "Title:"),
 			m.titleInput.View(),
 			"",
-			styleSubtext.Render("Time (24h HH:MM):"),
+			m.fieldLabel(1, "Time (24h HH:MM):"),
 			m.metaInput.View(),
 			"",
-			styleSubtext.Render("Repeat Days (daily, weekdays, mon,wed,fri, once):"),
+			m.fieldLabel(2, "Repeat Days (daily, weekdays, mon,wed,fri, once):"),
 			m.tagsInput.View(),
 			"",
 			fmt.Sprintf("Sound + Critical Notification: %s  %s", soundText, styleMuted.Render("(Ctrl+O to toggle)")),
@@ -1151,13 +1261,13 @@ func (m Model) renderModal() string {
 			styleSectionTitle.Render("🔔 "+heading),
 			styleMuted.Render("Tab: next field  •  Ctrl+O: toggle sound  •  Ctrl+S / Enter: save  •  Esc: cancel"),
 			"",
-			styleSubtext.Render("Title:"),
+			m.fieldLabel(0, "Title:"),
 			m.titleInput.View(),
 			"",
-			styleSubtext.Render("When ('in 30m', '14:30', or 'YYYY-MM-DD HH:MM'):"),
+			m.fieldLabel(1, "When ('in 30m', '14:30', or 'YYYY-MM-DD HH:MM'):"),
 			m.metaInput.View(),
 			"",
-			styleSubtext.Render("Tags (comma-separated, optional):"),
+			m.fieldLabel(2, "Tags (comma-separated, optional):"),
 			m.tagsInput.View(),
 			"",
 			fmt.Sprintf("Sound + Critical Notification: %s  %s", soundText, styleMuted.Render("(Ctrl+O to toggle)")),
@@ -1173,13 +1283,13 @@ func (m Model) renderModal() string {
 		styleSectionTitle.Render("✦ "+heading),
 		styleMuted.Render("Tab: next field  •  Ctrl+S: save  •  Esc: cancel"),
 		"",
-		styleSubtext.Render("Title:"),
+		m.fieldLabel(0, "Title:"),
 		m.titleInput.View(),
 		"",
-		styleSubtext.Render("Tags (comma-separated):"),
+		m.fieldLabel(1, "Tags (comma-separated):"),
 		m.metaInput.View(),
 		"",
-		styleSubtext.Render("Body (Markdown):"),
+		m.fieldLabel(2, "Body (Markdown):"),
 		m.bodyArea.View(),
 	)
 	return styleModal.Width(w).Render(content)
@@ -1209,16 +1319,27 @@ func nextPriority(p model.Priority) model.Priority {
 	}
 }
 
+func (m *Model) refreshInputStyles() {
+	styleTextInput(&m.titleInput)
+	styleTextInput(&m.metaInput)
+	styleTextInput(&m.tagsInput)
+	styleTextArea(&m.bodyArea)
+}
+
 func newStyledTextInput(placeholder string, charLimit int) textinput.Model {
 	in := textinput.New()
 	in.Placeholder = placeholder
 	in.CharLimit = charLimit
 	in.Prompt = "› "
+	styleTextInput(&in)
+	return in
+}
+
+func styleTextInput(in *textinput.Model) {
 	in.PromptStyle = lipgloss.NewStyle().Foreground(colLavender)
 	in.TextStyle = lipgloss.NewStyle().Foreground(colText)
 	in.PlaceholderStyle = lipgloss.NewStyle().Foreground(colMuted)
 	in.Cursor.Style = lipgloss.NewStyle().Foreground(colLavender)
-	return in
 }
 
 func styleTextArea(ta *textarea.Model) {

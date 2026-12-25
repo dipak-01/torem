@@ -12,16 +12,22 @@ import (
 func renderRemindersView(reminders []model.Reminder, cursor int, width, height int) string {
 	topHint := styleMuted.Render("Space/x: toggle done   •   R: new reminder   •   e: edit   •   E: $EDITOR   •   d: delete   •   daemon: `torem daemon &`")
 
+	stacked := width < 90
 	leftW := max(34, width*52/100)
 	rightW := max(28, width-leftW-4)
 	paneH := max(10, height-9)
+	if stacked {
+		leftW = max(32, width-2)
+		rightW = leftW
+		paneH = max(7, (height-10)/2)
+	}
 
 	now := time.Now()
 	var listLines []string
 	listLines = append(listLines, styleSectionTitle.Render(fmt.Sprintf("🔔 Reminders (%d)", len(reminders))))
 	listLines = append(listLines, "")
 	if len(reminders) == 0 {
-		listLines = append(listLines, styleMuted.Render("No reminders yet. Press 'R' to add one."))
+		listLines = append(listLines, renderEmptyState("🔔", "No reminders yet", "Press 'R' to set a one-off reminder", leftW-6, paneH-5))
 	} else {
 		maxRows := max(4, paneH-4)
 		start := 0
@@ -103,5 +109,8 @@ func renderRemindersView(reminders []model.Reminder, cursor int, width, height i
 	}
 	rightPane := styleCard.Width(rightW).Height(paneH).Render(strings.Join(detailLines, "\n"))
 
+	if stacked {
+		return lipgloss.JoinVertical(lipgloss.Left, topHint, "", leftPane, rightPane)
+	}
 	return lipgloss.JoinVertical(lipgloss.Left, topHint, "", lipgloss.JoinHorizontal(lipgloss.Top, leftPane, " ", rightPane))
 }

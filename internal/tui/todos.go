@@ -79,16 +79,22 @@ func renderTodosView(todos []model.Todo, cursor int, f todoFilter, searchQuery s
 	}
 	topBar := lipgloss.JoinHorizontal(lipgloss.Center, append(pills, searchDisplay)...)
 
+	stacked := width < 90
 	leftW := max(34, width*52/100)
 	rightW := max(28, width-leftW-4)
 	paneH := max(10, height-9)
+	if stacked {
+		leftW = max(32, width-2)
+		rightW = leftW
+		paneH = max(7, (height-10)/2)
+	}
 
 	// Left: Todo list
 	var listLines []string
 	listLines = append(listLines, styleSectionTitle.Render(fmt.Sprintf("Todos (%d)", len(todos))))
 	listLines = append(listLines, "")
 	if len(todos) == 0 {
-		listLines = append(listLines, styleMuted.Render("No matching todos. Press 'a' to create one."))
+		listLines = append(listLines, renderEmptyState("✓", "No matching todos", "Press 'a' to create one or 'f' to switch filters", leftW-6, paneH-5))
 	} else {
 		maxRows := max(4, paneH-4)
 		start := 0
@@ -156,5 +162,8 @@ func renderTodosView(todos []model.Todo, cursor int, f todoFilter, searchQuery s
 	}
 	rightPane := styleCard.Width(rightW).Height(paneH).Render(strings.Join(detailLines, "\n"))
 
+	if stacked {
+		return lipgloss.JoinVertical(lipgloss.Left, topBar, "", leftPane, rightPane)
+	}
 	return lipgloss.JoinVertical(lipgloss.Left, topBar, "", lipgloss.JoinHorizontal(lipgloss.Top, leftPane, " ", rightPane))
 }

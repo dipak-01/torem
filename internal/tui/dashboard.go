@@ -48,8 +48,13 @@ func renderDashboard(ctx model.DailyContext, focusCursor int, width, height int)
 	)
 
 	// Split panels: Focus Todos (left) & Upcoming Alarms + Pinned Notes (right)
+	stacked := width < 90
 	paneW := max(30, (width-6)/2)
 	paneH := max(10, height-15)
+	if stacked {
+		paneW = max(32, width-2)
+		paneH = max(6, (height-14)/2)
+	}
 
 	var todoLines []string
 	todoLines = append(todoLines, styleSectionTitle.Render("✓ Today's Focus"))
@@ -143,7 +148,12 @@ func renderDashboard(ctx model.DailyContext, focusCursor int, width, height int)
 
 	rightPane := styleCard.Width(paneW).Height(paneH).Render(strings.Join(rightLines, "\n"))
 
-	panels := lipgloss.JoinHorizontal(lipgloss.Top, leftPane, " ", rightPane)
+	var panels string
+	if stacked {
+		panels = lipgloss.JoinVertical(lipgloss.Left, leftPane, rightPane)
+	} else {
+		panels = lipgloss.JoinHorizontal(lipgloss.Top, leftPane, " ", rightPane)
+	}
 	return lipgloss.JoinVertical(lipgloss.Left, hero, "", statCards, "", panels)
 }
 

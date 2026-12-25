@@ -33,15 +33,21 @@ func renderNotesView(notes []model.Note, cursor int, searchQuery string, searchi
 		}
 	}
 
+	stacked := width < 90
 	leftW := max(30, width*36/100)
 	rightW := max(32, width-leftW-4)
 	paneH := max(10, height-9)
+	if stacked {
+		leftW = max(32, width-2)
+		rightW = leftW
+		paneH = max(7, (height-10)/2)
+	}
 
 	var listLines []string
 	listLines = append(listLines, styleSectionTitle.Render(fmt.Sprintf("Notes (%d)", len(notes))))
 	listLines = append(listLines, "")
 	if len(notes) == 0 {
-		listLines = append(listLines, styleMuted.Render("No matching notes. Press 'n' to create one."))
+		listLines = append(listLines, renderEmptyState("✎", "No matching notes", "Press 'n' to write a Markdown note", leftW-6, paneH-5))
 	} else {
 		maxRows := max(4, paneH-4)
 		start := 0
@@ -97,5 +103,8 @@ func renderNotesView(notes []model.Note, cursor int, searchQuery string, searchi
 	}
 	rightPane := rightCard.Width(rightW).Height(paneH).Render(rightContent)
 
+	if stacked {
+		return lipgloss.JoinVertical(lipgloss.Left, searchDisplay, "", leftPane, rightPane)
+	}
 	return lipgloss.JoinVertical(lipgloss.Left, searchDisplay, "", lipgloss.JoinHorizontal(lipgloss.Top, leftPane, " ", rightPane))
 }
