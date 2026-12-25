@@ -1,0 +1,11 @@
+# Compiled binary
+/torem
+
+# OS / Editor
+.DS_Store
+*.swp
+*.swo
+*~
+
+# Local env
+.env
