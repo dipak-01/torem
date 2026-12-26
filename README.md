@@ -28,7 +28,9 @@ Most productivity apps trap your life inside opaque databases that your AI assis
 
 ---
 
-## Screenshots
+## Demo & Screenshots
+
+![Torem Demo](docs/demo.gif)
 
 ### Today Dashboard
 ![Today Dashboard](docs/screenshots/dashboard.jpg)
