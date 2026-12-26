@@ -153,11 +153,11 @@ All data lives in `~/.local/share/torem/` (override with `TOREM_DATA_DIR`):
 
 | Key | Action |
 | :--- | :--- |
-| `1` – `5` / `Tab` | Switch Today / Todos / Notes / Alarms / Reminders |
+| `1` – `5` / `Tab` / `Shift+Tab` | Switch Today / Todos / Notes / Alarms / Reminders |
 | `j` / `k` or `↑` / `↓` | Move selection (or scroll note reader) |
 | `Enter` / `l` | Focus Note reader (Notes) / Open Todos (Dashboard) |
 | `h` / `Esc` | Return to Notes list / Dismiss alert or modal |
-| `a` / `n` / `A` / `R` | New Todo / Note / Alarm / Reminder |
+| `a` / `n` / `A` / `r` | New Todo (or current tab item) / Note / Alarm / Reminder |
 | `Space` / `x` | Toggle Todo, Alarm, or Reminder state |
 | `p` | Cycle Todo priority / Pin or unpin Note |
 | `f` | Cycle Todo filter (`All` / `Active` / `Done` / `High+`) |
@@ -165,7 +165,7 @@ All data lives in `~/.local/share/torem/` (override with `TOREM_DATA_DIR`):
 | `e` / `E` | Edit in TUI modal / Open `.md` in `$EDITOR` |
 | `d` (twice) | Safe delete with 3s confirmation |
 | `t` / `T` | Cycle theme / Toggle transparent ↔ solid background |
-| `r` / `?` / `q` | Sync from disk / Help / Quit |
+| `s` (`Ctrl+R`) / `?` / `q` | Sync from disk / Help / Quit |
 
 ---
 

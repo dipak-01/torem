@@ -363,14 +363,23 @@ func (m Model) updateMain(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.clampCursors()
 		m.syncNoteViewport()
 		return m, nil
+	case "shift+tab":
+		m.tab = (m.tab + 4) % 5
+		m.searchQuery = ""
+		m.clampCursors()
+		m.syncNoteViewport()
+		return m, nil
 	case "esc":
 		m.toast = ""
 		m.pendingDeleteID = ""
+		if m.tab == tabNotes && m.noteFocusReader {
+			m.noteFocusReader = false
+		}
 		return m, nil
 	case "?":
 		m.modal = modalHelp
 		return m, nil
-	case "r":
+	case "s", "ctrl+r":
 		m.reloadData()
 		m.setToast("Synced with disk")
 		return m, nil
@@ -410,6 +419,8 @@ func (m Model) updateMain(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.openAlarmModal(nil)
 		} else if m.tab == tabReminders {
 			m.openReminderModal(nil)
+		} else if m.tab == tabNotes {
+			m.openNoteModal(nil)
 		} else {
 			m.openTodoModal(nil)
 		}
@@ -417,7 +428,7 @@ func (m Model) updateMain(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "A":
 		m.openAlarmModal(nil)
 		return m, nil
-	case "R":
+	case "r", "R":
 		m.openReminderModal(nil)
 		return m, nil
 	case "n":
@@ -1143,9 +1154,9 @@ func (m Model) renderFooter() string {
 			return styleToast.Render("✓ " + m.toast)
 		}
 	}
-	hints := "1-5 tabs  •  a todo  •  n note  •  A alarm  •  R reminder  •  t theme  •  T bg  •  ? help  •  q quit"
+	hints := "1-5 tabs  •  a todo  •  n note  •  A alarm  •  r reminder  •  s sync  •  t theme  •  ? help  •  q quit"
 	if m.tab == tabTodos {
-		hints = "Space toggle  •  p priority  •  f filter  •  / search  •  e edit  •  E $EDITOR  •  d del  •  ? help"
+		hints = "Space toggle  •  p priority  •  f filter  •  / search  •  a new  •  e edit  •  E $EDITOR  •  d del  •  ? help"
 	} else if m.tab == tabNotes {
 		if m.noteFocusReader {
 			hints = "j/k scroll  •  Space/PgDn page  •  g/G top/bot  •  h/Esc back to list  •  e edit  •  E $EDITOR"
@@ -1155,7 +1166,7 @@ func (m Model) renderFooter() string {
 	} else if m.tab == tabAlarms {
 		hints = "Space toggle ON/OFF  •  a/A new alarm  •  e edit  •  E $EDITOR  •  d del  •  ? help"
 	} else if m.tab == tabReminders {
-		hints = "Space toggle done  •  a/R new reminder  •  e edit  •  E $EDITOR  •  d del  •  ? help"
+		hints = "Space toggle done  •  a/r new reminder  •  e edit  •  E $EDITOR  •  d del  •  ? help"
 	}
 	return styleStatusBar.Width(max(40, m.width-2)).Render(hints)
 }
@@ -1177,11 +1188,11 @@ func (m Model) renderModal() string {
 			"  1..5 / Tab           Switch Today / Todos / Notes / Alarms / Reminders",
 			"  j / k / Up / Down    Move selection",
 			"  /                    Search Todos or Notes",
-			"  r                    Reload from disk (AI changes)",
+			"  s / Ctrl+R           Reload from disk (AI changes)",
 			"  t / T                Cycle theme / Toggle transparent bg",
 			"",
 			"Actions",
-			"  a / n / A / R        New Todo / Note / Alarm / Reminder",
+			"  a / n / A / r        New Todo (or tab item) / Note / Alarm / Reminder",
 			"  Space / x          Toggle Todo done",
 			"  p                  Cycle Todo priority / Pin Note",
 			"  f                  Cycle Todo filter (All/Active/Done/High+)",

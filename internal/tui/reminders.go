@@ -10,7 +10,7 @@ import (
 )
 
 func renderRemindersView(reminders []model.Reminder, cursor int, width, height int) string {
-	topHint := styleMuted.Render("Space/x: toggle done   •   R: new reminder   •   e: edit   •   E: $EDITOR   •   d: delete   •   daemon: `torem daemon &`")
+	topHint := styleMuted.Render("Space/x: toggle done   •   a/r: new reminder   •   e: edit   •   E: $EDITOR   •   d: delete   •   daemon: `torem daemon &`")
 
 	stacked := width < 90
 	leftW := max(34, width*52/100)
@@ -27,7 +27,7 @@ func renderRemindersView(reminders []model.Reminder, cursor int, width, height i
 	listLines = append(listLines, styleSectionTitle.Render(fmt.Sprintf("🔔 Reminders (%d)", len(reminders))))
 	listLines = append(listLines, "")
 	if len(reminders) == 0 {
-		listLines = append(listLines, renderEmptyState("🔔", "No reminders yet", "Press 'R' to set a one-off reminder", leftW-6, paneH-5))
+		listLines = append(listLines, renderEmptyState("🔔", "No reminders yet", "Press 'a' or 'r' to set a one-off reminder", leftW-6, paneH-5))
 	} else {
 		maxRows := max(4, paneH-4)
 		start := 0

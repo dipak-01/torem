@@ -97,7 +97,7 @@ func renderDashboard(ctx model.DailyContext, focusCursor int, width, height int)
 	// Right pane: Upcoming Alarms + Reminders on top, Pinned/Recent Notes below
 	var rightLines []string
 	rightLines = append(rightLines, lipgloss.NewStyle().Foreground(colYellow).Bold(true).Render("⏰ Alarms & 🔔 Reminders"))
-	rightLines = append(rightLines, styleMuted.Render("A: new alarm (4)  •  R: new reminder (5)"))
+	rightLines = append(rightLines, styleMuted.Render("A: new alarm (4)  •  r: new reminder (5)"))
 	rightLines = append(rightLines, "")
 	if len(ctx.NextAlarms) == 0 && len(ctx.UpcomingReminders) == 0 {
 		rightLines = append(rightLines, styleMuted.Render("No active alarms or reminders."))
