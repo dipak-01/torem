@@ -4,12 +4,15 @@
 
 **Your terminal personal assistant — built for humans to love and AI to read & write effortlessly.**
 
+[![Website](https://img.shields.io/badge/Website-torem.dipakkurkute.dev-89B4FA?style=flat-square)](https://torem.dipakkurkute.dev/)
 [![Go](https://img.shields.io/badge/Go-1.24+-00ADD8?style=flat-square&logo=go)](https://go.dev/)
 [![Charmbracelet](https://img.shields.io/badge/Built%20with-Charmbracelet-ff75b5?style=flat-square)](https://charm.sh/)
 [![MCP Ready](https://img.shields.io/badge/MCP-Ready-94E2D5?style=flat-square)](https://modelcontextprotocol.io/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-B4BEFE?style=flat-square)](LICENSE)
 
 *Notes • Todos • Alarms • Reminders • Terminal Startup Banner • Built-in MCP Server*
+
+**[torem.dipakkurkute.dev](https://torem.dipakkurkute.dev/)**
 
 </div>
 
